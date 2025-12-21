@@ -9,9 +9,9 @@ plugins {
 }
 
 group = "nl.astraeus"
-version = "0.1.0-SNAPSHOT"
+version = "1.0.0-SNAPSHOT"
 
-val REPO_NAME = "dummy so the gitea template compiles, please remove"
+val REPO_NAME = "kotlin-partials-todo"
 
 repositories {
     mavenCentral()
@@ -27,6 +27,7 @@ repositories {
 dependencies {
   testImplementation(kotlin("test"))
 
+  implementation("nl.astraeus:kotlin-partials-jvm:1.4.3-SNAPSHOT")
 }
 
 tasks.register("generateVersionProperties") {
@@ -123,8 +124,8 @@ publishing {
   }
 }
 
-var DEPLOY_DIRECTORY = "xxx.astraeus.nl"
-var LINK_NAME = "xxx"
+var DEPLOY_DIRECTORY = "partials-todo.astraeus.nl"
+var LINK_NAME = "todo"
 
 /* Hardcoded deploy configuration */
 tasks.register<Copy>("unzipDistribution") {
