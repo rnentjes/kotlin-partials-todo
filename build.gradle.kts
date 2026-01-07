@@ -9,25 +9,18 @@ plugins {
 }
 
 group = "nl.astraeus"
-version = "1.0.0-SNAPSHOT"
+version = "1.0.0"
 
 val REPO_NAME = "kotlin-partials-todo"
 
 repositories {
-    mavenCentral()
-    maven {
-        url = uri("https://gitea.astraeus.nl/api/packages/rnentjes/maven")
-    }
-    maven {
-        url = uri("https://gitea.astraeus.nl:8443/api/packages/rnentjes/maven")
-    }
-  mavenLocal()
+  mavenCentral()
 }
 
 dependencies {
   testImplementation(kotlin("test"))
 
-  implementation("nl.astraeus:kotlin-partials-jvm:1.4.3-SNAPSHOT")
+  implementation("nl.astraeus:kotlin-partials-jvm:1.7.1")
 }
 
 tasks.register("generateVersionProperties") {
@@ -50,7 +43,7 @@ tasks.register("generateVersionProperties") {
 }
 
 application {
-  mainClass.set("nl.astraeus.template.MainKt")
+  mainClass.set("nl.astraeus.partials.todo.MainKt")
 }
 
 tasks.test {

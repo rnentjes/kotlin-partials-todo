@@ -2,9 +2,21 @@ package nl.astraeus.partials.todo
 
 import io.undertow.server.HttpServerExchange
 import kotlinx.html.*
+import nl.astraeus.partials.createPartialsServer
 import nl.astraeus.partials.web.*
 import java.io.Serializable
 import java.util.*
+
+fun main() {
+  val server = createPartialsServer(
+    8889,
+    { TodoSession() },
+    "/index" to TodoPage::class,
+    resourceBasePath = ""
+  )
+
+  server.start()
+}
 
 class TodoSession : PartialsSession()
 
@@ -111,13 +123,24 @@ class TodoPage(
       header(classes = "header") {
         h1 { +"todos" }
         input(classes = "new-todo") {
-          id = "todo_input"
+          id = "todoInput"
           name = "newTodo"
           value = ""
           placeholder = "What needs to be done?"
           autoFocus = true
 
           onEnter("action" to "add-todo")
+        }
+        if (data.editing == null) {
+          script {
+            unsafe {
+              +"""
+              requestAnimationFrame(() => {
+                todoInput.focus();
+              });
+            """.trimIndent()
+            }
+          }
         }
       }
 
@@ -186,9 +209,10 @@ class TodoPage(
 
   fun Builder.renderTodo(todo: Todo) {
     li {
-      if (todo.editing) {
+      if (data.editing == todo) {
         classes = classes + "editing"
         input(classes = "edit") {
+          id = "todoEdit"
           name = "todoName"
           value = todo.title
 
@@ -196,6 +220,19 @@ class TodoPage(
             "action" to "save-todo",
             "todo" to todo.dataId
           )
+          onChange(
+            "action" to "save-todo",
+            "todo" to todo.dataId
+          )
+        }
+        script {
+          unsafe {
+            +"""
+              requestAnimationFrame(() => {
+                todoEdit.focus();
+              });
+            """.trimIndent()
+          }
         }
       } else {
         if (todo.completed) {

@@ -1,0 +1,282 @@
+# kotlin-partials TodoMVC example
+
+Simple [TodoMVC](https://todomvc.com/) implementation as a simple example of
+a [kotlin-partials](https://github.com/rnentjes/kotlin-partials) application.
+
+### Screenshot
+
+![Screenshot of application](./screenshot.png)
+
+### Complete example:
+
+```kotlin
+package nl.astraeus.partials.todo
+
+import io.undertow.server.HttpServerExchange
+import kotlinx.html.*
+import nl.astraeus.partials.createPartialsServer
+import nl.astraeus.partials.web.*
+import java.io.Serializable
+import java.util.*
+
+fun main() {
+  val server = createPartialsServer(
+    8889,
+    { TodoSession() },
+    "/index" to TodoPage::class,
+    resourceBasePath = ""
+  )
+
+  server.start()
+}
+
+class TodoSession : PartialsSession()
+
+enum class Selection(val title: String) : Serializable {
+  ALL("All"),
+  ACTIVE("Active"),
+  COMPLETED("Completed")
+}
+
+data class Todo(
+  val dataId: String,
+  var title: String,
+  var completed: Boolean = false,
+  var editing: Boolean = false
+) : Serializable
+
+class TodoPageData(
+  val todoList: MutableList<Todo> = ArrayList(),
+  var selection: Selection = Selection.ALL,
+  var editing: Todo? = null
+) : Serializable
+
+class TodoPage(
+  request: Request,
+  session: TodoSession,
+  data: TodoPageData,
+) : PartialsPage<TodoSession, TodoPageData>(
+  request,
+  session,
+  data
+) {
+
+  override fun process(): String? {
+    request.value("action") { action ->
+      when (action) {
+        "add-todo" -> {
+          data.todoList.add(Todo("${Date().time}", request.get("newTodo") ?: ""))
+          refresh("todo-app")
+        }
+
+        "edit-todo" -> {
+          val todoId = request.get("todo") ?: return@value
+          val todo = data.todoList.find { it.dataId == todoId } ?: return@value
+          data.editing = todo
+          refresh("todo-list")
+        }
+
+        "delete-todo" -> {
+          val todoId = request.get("todo") ?: return@value
+          val todo = data.todoList.find { it.dataId == todoId } ?: return@value
+          data.todoList.remove(todo)
+          refresh("todo-list")
+        }
+
+        "save-todo" -> {
+          data.editing?.title = request.get("todoName") ?: ""
+          data.editing = null
+          refresh("todo-list")
+        }
+
+        "toggle-todo" -> {
+          val todoId = request.get("todo") ?: return@value
+          val todo = data.todoList.find { it.dataId == todoId } ?: return@value
+          todo.completed = !todo.completed
+          refresh("todo-list")
+        }
+
+        "clear-completed" -> {
+          val todos = data.todoList.filter { it.completed }
+          data.todoList.removeAll(todos)
+          refresh("todo-list")
+        }
+
+        "filter-todos" -> {
+          val selection = request.get("selection") ?: return@value
+          data.selection = Selection.valueOf(selection)
+          refresh("todo-app")
+        }
+      }
+    }
+    return null
+  }
+
+  override fun HTML.head() {
+    head {
+      id = "page-head"
+      title {
+        id = "page-title"
+        +"Kotlin Partials Todo"
+      }
+      link {
+        rel = "stylesheet"
+        href = "/static/index.css"
+      }
+    }
+  }
+
+  private fun getItemsLeft(): Int = data.todoList.count { todo -> !todo.completed }
+
+  override fun Builder.content(exchange: HttpServerExchange) {
+    section(classes = "todoapp") {
+      id = "todo-app"
+
+      header(classes = "header") {
+        h1 { +"todos" }
+        input(classes = "new-todo") {
+          id = "todoInput"
+          name = "newTodo"
+          value = ""
+          placeholder = "What needs to be done?"
+          autoFocus = true
+
+          onEnter("action" to "add-todo")
+        }
+        if (data.editing == null) {
+          script {
+            unsafe {
+              +"""
+              requestAnimationFrame(() => {
+                todoInput.focus();
+              });
+            """.trimIndent()
+            }
+          }
+        }
+      }
+
+      section(classes = "main") {
+        input(classes = "toggle-all") {
+          type = InputType.checkBox
+        }
+        label {
+          htmlFor = "toggle-all"
+          +"Mark all as complete"
+        }
+        ul(classes = "todo-list") {
+          id = "todo-list"
+          for (todo in data.todoList) {
+            if (data.selection == Selection.ALL ||
+              (todo.completed && data.selection == Selection.COMPLETED) ||
+              (!todo.completed && data.selection == Selection.ACTIVE)
+            ) {
+
+              renderTodo(todo)
+            }
+          }
+        }
+      }
+
+      footer(classes = "footer") {
+        span(classes = "todo-count") {
+          when (getItemsLeft()) {
+            0 -> {
+              +"No items"
+            }
+
+            1 -> {
+              +"1 item left"
+            }
+
+            else ->
+              +"${getItemsLeft()} items left"
+          }
+        }
+        ul(classes = "filters") {
+          for (selection in Selection.entries) {
+            li {
+              a {
+                if (selection == data.selection) {
+                  classes = classes + "selected"
+                }
+                href = "#"
+
+                onClick("action" to "filter-todos", "selection" to selection.name)
+
+                +selection.title
+              }
+            }
+          }
+        }
+        button(classes = "clear-completed") {
+          type = ButtonType.button
+          onClick("action" to "clear-completed")
+
+          +"Clear completed"
+        }
+      }
+    }
+  }
+
+  fun Builder.renderTodo(todo: Todo) {
+    li {
+      if (data.editing == todo) {
+        classes = classes + "editing"
+        input(classes = "edit") {
+          id = "todoEdit"
+          name = "todoName"
+          value = todo.title
+
+          onEnter(
+            "action" to "save-todo",
+            "todo" to todo.dataId
+          )
+          onChange(
+            "action" to "save-todo",
+            "todo" to todo.dataId
+          )
+        }
+        script {
+          unsafe {
+            +"""
+              requestAnimationFrame(() => {
+                todoEdit.focus();
+              });
+            """.trimIndent()
+          }
+        }
+      } else {
+        if (todo.completed) {
+          classes = classes + "completed"
+        }
+        div(classes = "view") {
+          input(classes = "toggle") {
+            type = InputType.checkBox
+            checked = todo.completed
+
+            onClick(
+              "action" to "toggle-todo",
+              "todo" to todo.dataId
+            )
+          }
+          label(classes = "todo-content") {
+            onDoubleClick(
+              "action" to "edit-todo",
+              "todo" to todo.dataId
+            )
+
+            +todo.title
+          }
+          button(classes = "destroy") {
+            onClick(
+              "action" to "delete-todo",
+              "todo" to todo.dataId
+            )
+          }
+        }
+      }
+    }
+  }
+}
+```
