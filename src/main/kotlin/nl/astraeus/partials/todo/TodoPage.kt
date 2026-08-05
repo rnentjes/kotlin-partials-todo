@@ -1,9 +1,36 @@
 package nl.astraeus.partials.todo
 
 import io.undertow.server.HttpServerExchange
-import kotlinx.html.*
+import kotlinx.html.ButtonType
+import kotlinx.html.InputType
+import kotlinx.html.a
+import kotlinx.html.button
+import kotlinx.html.classes
+import kotlinx.html.div
+import kotlinx.html.footer
+import kotlinx.html.h1
+import kotlinx.html.head
+import kotlinx.html.header
+import kotlinx.html.id
+import kotlinx.html.input
+import kotlinx.html.label
+import kotlinx.html.li
+import kotlinx.html.link
+import kotlinx.html.script
+import kotlinx.html.section
+import kotlinx.html.span
+import kotlinx.html.title
+import kotlinx.html.ul
+import kotlinx.html.unsafe
 import nl.astraeus.partials.createPartialsServer
-import nl.astraeus.partials.web.*
+import nl.astraeus.partials.web.Builder
+import nl.astraeus.partials.web.PartialsPage
+import nl.astraeus.partials.web.PartialsSession
+import nl.astraeus.partials.web.onChange
+import nl.astraeus.partials.web.onClick
+import nl.astraeus.partials.web.onDoubleClick
+import nl.astraeus.partials.web.onEnter
+import nl.astraeus.partials.web.partial
 import java.io.Serializable
 import java.util.*
 
@@ -26,12 +53,15 @@ enum class Selection(val title: String) : Serializable {
   COMPLETED("Completed")
 }
 
+private var nextTodoId = 0L
 data class Todo(
   val dataId: String,
   var title: String,
   var completed: Boolean = false,
   var editing: Boolean = false
-) : Serializable
+) : Serializable {
+  val id: Long = ++nextTodoId
+}
 
 class TodoPageData(
   val todoList: MutableList<Todo> = ArrayList(),
@@ -39,68 +69,60 @@ class TodoPageData(
   var editing: Todo? = null
 ) : Serializable
 
-class TodoPage(
-  request: Request,
-  session: TodoSession,
-  data: TodoPageData,
-) : PartialsPage<TodoSession, TodoPageData>(
-  request,
-  session,
-  data
-) {
+class TodoPage : PartialsPage<TodoSession, TodoPageData>({ TodoPageData() }) {
 
   override fun process(): String? {
     request.value("action") { action ->
       when (action) {
         "add-todo" -> {
           data.todoList.add(Todo("${Date().time}", request.get("newTodo") ?: ""))
-          refresh("todo-app")
+          update(todoApp)
         }
 
         "edit-todo" -> {
           val todoId = request.get("todo") ?: return@value
           val todo = data.todoList.find { it.dataId == todoId } ?: return@value
           data.editing = todo
-          refresh("todo-list")
+          update(todoList)
         }
 
         "delete-todo" -> {
           val todoId = request.get("todo") ?: return@value
           val todo = data.todoList.find { it.dataId == todoId } ?: return@value
           data.todoList.remove(todo)
-          refresh("todo-list")
+          update(todoList)
         }
 
         "save-todo" -> {
           data.editing?.title = request.get("todoName") ?: ""
           data.editing = null
-          refresh("todo-list")
+          update(todoList)
         }
 
         "toggle-todo" -> {
           val todoId = request.get("todo") ?: return@value
           val todo = data.todoList.find { it.dataId == todoId } ?: return@value
           todo.completed = !todo.completed
-          refresh("todo-list")
+          update(todoList)
         }
 
         "clear-completed" -> {
           val todos = data.todoList.filter { it.completed }
           data.todoList.removeAll(todos)
-          refresh("todo-list")
+          update(todoList)
         }
 
         "filter-todos" -> {
           val selection = request.get("selection") ?: return@value
           data.selection = Selection.valueOf(selection)
-          refresh("todo-app")
+          update(todoApp)
         }
       }
     }
     return null
   }
 
-  override fun HTML.head() {
+  override fun Builder.headContent() {
     head {
       id = "page-head"
       title {
@@ -117,6 +139,10 @@ class TodoPage(
   private fun getItemsLeft(): Int = data.todoList.count { todo -> !todo.completed }
 
   override fun Builder.content(exchange: HttpServerExchange) {
+    partial(todoApp)
+  }
+
+  val todoApp by partial { _, _ ->
     section(classes = "todoapp") {
       id = "todo-app"
 
@@ -152,18 +178,7 @@ class TodoPage(
           htmlFor = "toggle-all"
           +"Mark all as complete"
         }
-        ul(classes = "todo-list") {
-          id = "todo-list"
-          for (todo in data.todoList) {
-            if (data.selection == Selection.ALL ||
-              (todo.completed && data.selection == Selection.COMPLETED) ||
-              (!todo.completed && data.selection == Selection.ACTIVE)
-            ) {
-
-              renderTodo(todo)
-            }
-          }
-        }
+        partial(todoList)
       }
 
       footer(classes = "footer") {
@@ -207,7 +222,24 @@ class TodoPage(
     }
   }
 
-  fun Builder.renderTodo(todo: Todo) {
+  val todoList by partial { _, _ ->
+    ul(classes = "todo-list") {
+      id = "todo-list"
+      for (todo in data.todoList) {
+        if (data.selection == Selection.ALL ||
+          (todo.completed && data.selection == Selection.COMPLETED) ||
+          (!todo.completed && data.selection == Selection.ACTIVE)
+        ) {
+
+          partial(todoPartial, todo, todo.id)
+        }
+      }
+    }
+  }
+
+  val todoPartial by partial { todo, todoId ->
+    check(todo is Todo)
+
     li {
       if (data.editing == todo) {
         classes = classes + "editing"
